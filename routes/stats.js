@@ -11,6 +11,7 @@
 const express = require('express');
 const { HttpError } = require('../src/http');
 const { schemas, validate } = require('../src/validation');
+const { ensureListeningContextColumns, sanitizeListeningContext } = require('../src/listeningContext');
 
 const MAX_UNKNOWN_DURATION_MS = 30 * 60 * 1000;
 
@@ -23,7 +24,15 @@ function clampInt(value, min, max) {
 module.exports = function statsRouter({ db }) {
   const router = express.Router();
 
-  router.post('/stats/listen', validate({ body: schemas.listen }), async (req, res) => {
+  // El contexto (opcional) se lee ANTES de validar: el esquema `listen` descarta
+  // claves desconocidas. Los clientes antiguos no lo envían → NULL.
+  const captureListeningContext = (req, res, next) => {
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    res.locals.listenContext = sanitizeListeningContext(b.play_context, b.play_context_id);
+    next();
+  };
+
+  router.post('/stats/listen', captureListeningContext, validate({ body: schemas.listen }), async (req, res) => {
     const body = req.body;
     const rawId = body.song_id;
 
@@ -57,10 +66,29 @@ module.exports = function statsRouter({ db }) {
       contextPlaylist = pl ? pl.id : null;
     }
 
-    await db.run(
-      'INSERT INTO play_history (song_id, listen_duration_ms, completed, username, skip_at_ms, context_playlist_id) VALUES (?,?,?,?,?,?)',
-      [song.id, listenMs, completed, req.user, skipAt, contextPlaylist]
-    );
+    // context_playlist_id mantiene su significado (lista abierta en la interfaz).
+    // play_context/play_context_id = procedencia real, solo desde que se registra.
+    let playContext = null;
+    let playContextId = null;
+    const ctx = res.locals.listenContext;
+    if (ctx && ctx.type === 'playlist') {
+      const owned = await db.get('SELECT id FROM playlists WHERE id = ? AND username = ?', [ctx.id, req.user]);
+      if (owned) { playContext = 'playlist'; playContextId = owned.id; }
+    } else if (ctx) {
+      playContext = ctx.type;
+    }
+
+    if (playContext && await ensureListeningContextColumns(db)) {
+      await db.run(
+        'INSERT INTO play_history (song_id, listen_duration_ms, completed, username, skip_at_ms, context_playlist_id, play_context, play_context_id) VALUES (?,?,?,?,?,?,?,?)',
+        [song.id, listenMs, completed, req.user, skipAt, contextPlaylist, playContext, playContextId]
+      );
+    } else {
+      await db.run(
+        'INSERT INTO play_history (song_id, listen_duration_ms, completed, username, skip_at_ms, context_playlist_id) VALUES (?,?,?,?,?,?)',
+        [song.id, listenMs, completed, req.user, skipAt, contextPlaylist]
+      );
+    }
     res.json({ message: 'Listening stats recorded' });
   });
 

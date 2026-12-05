@@ -6,6 +6,7 @@ import { shuffled, randomInt } from '../lib/shuffle.js';
 import { API_BASE, streamUrlFor } from '../lib/media.js';
 import { safeGetItem, safeSetItem, safeGetJSON } from '../lib/storage.js';
 import { isUrlCached, withParams } from '../pwa.js';
+import { listeningContextFor, normalizeListeningContext } from './listeningContext.js';
 
 // ─── usePlayer (FASE 2) ──────────────────────────────────────────────────────
 // Motor de reproducción completo, extraído de App.jsx:
@@ -121,11 +122,13 @@ export function usePlayer({ songs, apiFetch, addToast, activePlaylistId }) {
   const [loudnessNorm, setLoudnessNorm] = useState(() => safeGetItem('mp_loudness_norm', '1') !== '0');
   const loudnessNormRef = useLatestRef(loudnessNorm);
   // AUDIO-03: tiempo escuchado = avance real de currentTime.
-  const listenRef = useRef({ song: null, ms: 0, lastMediaTime: null, lastWall: 0 });
+  const listenRef = useRef({ song: null, ms: 0, lastMediaTime: null, lastWall: 0, context: null });
+  // Procedencia de la última reproducción iniciada por el usuario (lista, búsqueda…).
+  const sessionContextRef = useRef(null);
   const watchdogRef = useRef({ timer: null, lastKnownTime: 0, stallCount: 0 });
 
   // ─── Contabilidad de escucha ───────────────────────────────────────────────
-  const reportListening = useCallback((song, durationMs, completed, { skipAtMs = null, beacon = false } = {}) => {
+  const reportListening = useCallback((song, durationMs, completed, { skipAtMs = null, beacon = false, context = null } = {}) => {
     if (!song || durationMs < 2000) return; // descartes de menos de 2 s
     const body = JSON.stringify({
       song_id: song.id,
@@ -133,6 +136,8 @@ export function usePlayer({ songs, apiFetch, addToast, activePlaylistId }) {
       completed,
       skip_at_ms: skipAtMs === null ? null : Math.floor(skipAtMs),
       playlist_id: playlistIdRef.current || null,
+      play_context: context ? context.type : null,
+      play_context_id: context && context.type === 'playlist' ? context.id : null,
     });
     // pagehide: sendBeacon sobrevive al cierre de la página (usa la cookie de sesión).
     if (beacon && navigator.sendBeacon) {
@@ -144,7 +149,10 @@ export function usePlayer({ songs, apiFetch, addToast, activePlaylistId }) {
   }, [apiFetchRef, playlistIdRef]);
 
   const resetListen = useCallback((song) => {
-    listenRef.current = { song, ms: 0, lastMediaTime: audioRef.current ? audioRef.current.currentTime : 0, lastWall: performance.now() };
+    // Misma canción (reinicio, recorte): conserva su contexto; otra → lo asigna la transición.
+    const prevListen = listenRef.current;
+    const context = prevListen && prevListen.song && song && prevListen.song.id === song.id ? (prevListen.context || null) : null;
+    listenRef.current = { song, ms: 0, lastMediaTime: audioRef.current ? audioRef.current.currentTime : 0, lastWall: performance.now(), context };
   }, []);
 
   const trackListenProgress = useCallback((audio) => {
@@ -165,7 +173,7 @@ export function usePlayer({ songs, apiFetch, addToast, activePlaylistId }) {
     const L = listenRef.current;
     if (L.song && L.ms > 0) {
       const skipAtMs = completed ? null : (audioRef.current ? audioRef.current.currentTime * 1000 : null);
-      reportListening(L.song, L.ms, completed, { skipAtMs, beacon });
+      reportListening(L.song, L.ms, completed, { skipAtMs, beacon, context: L.context || null });
     }
     L.ms = 0;
   }, [reportListening]);
@@ -386,7 +394,18 @@ export function usePlayer({ songs, apiFetch, addToast, activePlaylistId }) {
         apiFetchRef.current(`/ai-recommendations/${report.recId}/${report.kind}`, { method: 'POST' }).catch(() => {});
       }
       const audio = audioRef.current;
-      if (next.loadSeq !== prev.loadSeq) loadCurrent(next.currentSong);
+      if (next.loadSeq !== prev.loadSeq) {
+        loadCurrent(next.currentSong);
+        listenRef.current.context = listeningContextFor({
+          kind: action.type === T.SET_TRACK ? 'set' : 'advance',
+          fromQueue: Number.isInteger(action.fromQueueIndex),
+          prevQueue: prev.queue,
+          nextQueue: next.queue,
+          song: next.currentSong,
+          session: sessionContextRef.current,
+          listPlaylistId: playlistIdRef.current ?? null,
+        });
+      }
       if (next.restartSeq !== prev.restartSeq && audio) {
         audio.currentTime = 0;
         resetListen(next.currentSong);
@@ -436,10 +455,12 @@ export function usePlayer({ songs, apiFetch, addToast, activePlaylistId }) {
     dispatch({ type: T.PREV_TRACK, songs: songsRef.current || [], currentTime: audioRef.current ? audioRef.current.currentTime : 0 });
   }, [dispatch, songsRef]);
 
-  const playSong = useCallback((song, { fromQueueIndex } = {}) => {
+  const playSong = useCallback((song, { fromQueueIndex, context } = {}) => {
     if (!song) return;
     const s = stateRef.current;
     if (s.currentSong && s.currentSong.id === song.id && !Number.isInteger(fromQueueIndex)) { togglePlay(); return; }
+    // Sin contexto explícito queda "no registrado": nunca se deduce.
+    if (!Number.isInteger(fromQueueIndex)) sessionContextRef.current = normalizeListeningContext(context);
     dispatch({ type: T.SET_TRACK, song, fromQueueIndex, ...queueContext() });
   }, [dispatch, togglePlay, queueContext]);
 
@@ -524,6 +545,7 @@ export function usePlayer({ songs, apiFetch, addToast, activePlaylistId }) {
       // Logout: primero la última escucha (aún con sesión) y después se para todo.
       flushListen(false, { beacon: true });
       keepAlive(false);
+      sessionContextRef.current = null;
       dispatch({ type: T.RESET });
     },
     flushListen,

@@ -1,214 +1,81 @@
 # MusicaPrivada
 
-![Node](https://img.shields.io/badge/Node.js-%E2%89%A520-339933?logo=node.js&logoColor=white)
-![Express](https://img.shields.io/badge/Express-5-000000?logo=express)
-![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003b57?logo=sqlite)
-![PWA](https://img.shields.io/badge/PWA-offline_ready-5a0fc8)
+Biblioteca musical privada autoalojada: API Express 5 + SQLite que sirve una PWA React (Vite) con reproducción en segundo plano, letras sincronizadas (.vtt), playlists, recomendaciones IA y modo offline.
 
-**A self-hosted, Spotify-style music library for you and your friends.**
-
-MusicaPrivada is a private streaming server: an Express 5 + SQLite API that serves a React 19 Progressive Web App. Your library lives on your own machine. You get background playback on phones, synced lyrics generated locally with Whisper, AI-powered recommendations, playlist import, per-user themes, and a yearly "Wrapped" recap of your listening.
-
----
-
-## Table of contents
-
-- [Highlights](#highlights)
-- [Architecture](#architecture)
-- [Tech stack](#tech-stack)
-- [Getting started](#getting-started)
-- [Configuration](#configuration)
-- [Day-to-day operations](#day-to-day-operations)
-- [Synced lyrics with Whisper](#synced-lyrics-with-whisper)
-- [Security model](#security-model)
-- [Project structure](#project-structure)
-- [Testing](#testing)
-- [Legal notice](#legal-notice)
-
----
-
-## Highlights
-
-### 🎧 Player
-- Background playback with lock-screen controls through the Media Session API.
-- A queue panel, smart shuffle modes, and playback position that survives a restart.
-- **Loudness normalization**: tracks are levelled so volume does not jump between songs, and the volume slider follows a perceptual curve.
-- Optional mobile boost (about ×1.9) through a Web Audio gain stage with a soft saturator instead of a hard limiter. The screen shows when it is on.
-- HTTP range streaming (RFC 9110), so seeking is instant and the server can throttle bandwidth.
-
-### 📚 Library
-- Multiple users, each with their own songs, playlists and history.
-- **Playlist import**: read playlists over plain HTTP with no headless browser. Add Spotify API credentials to import playlists longer than about 100 tracks.
-- A persistent job queue for downloads and imports. Jobs survive restarts and retry automatically.
-- A virtualized song list that stays smooth with thousands of tracks.
-- A trim editor to cut silence or intros from a track.
-
-### ✨ Smart features
-- **AI recommendations** from Last.fm similarity data, falling back to Google Gemini. Duplicates are filtered out, and rejected suggestions are archived.
-- **Automatic genre classification**.
-- **Wrapped**: a yearly recap with top songs and artists, listening streaks, peak hour, monthly vibe and fun facts. It uses your own time zone.
-- **Synced lyrics** (`.vtt`) transcribed locally with faster-whisper, highlighted line by line while the song plays.
-
-### 📱 App experience
-- An installable PWA with an offline cache, easy install on iPhone, and safe-area margins.
-- Per-user visual themes, custom wallpapers with transparency, and the option to hide themes per user.
-- A sticky search bar, a mobile navigation bar and a resizable desktop sidebar.
-
-## Architecture
+## Estructura
 
 ```
-        ┌────────────────────────── Browser / installed PWA ───────────────────────────┐
-        │  React 19 · hooks (usePlayer, useLibrary, useSubtitles, useOfflineCache, …)  │
-        │  Service worker: offline cache, versioned updates                            │
-        └──────────────────────────────────────┬───────────────────────────────────────┘
-                                               │ HTTPS · session cookie (HttpOnly)
-┌──────────────────────────────────────────────▼─────────────────────────────────────────────┐
-│ Express 5 API (server.js)                                                                   │
-│  helmet CSP · rate limiting · validation schemas · SSRF guard · safe path resolution        │
-│  routes/: auth · songs · playlists · media · importer · ai · stats · wrapped · themes · …   │
-│                                                                                             │
-│  services/: library · job queue · yt-dlp · subtitles/transcriber · genres · recommendations │
-│             · loudness · spotify reader                                                     │
-└───────────────┬──────────────────────────────┬──────────────────────────────┬───────────────┘
-                │                              │                              │
-         SQLite (better-sqlite3)         music/ on disk          faster-whisper (local)
-         users · songs · jobs ·          audio + .vtt lyrics     or a remote worker over
-         sessions · history                                      HTTP with a shared token
+server.js                 Arranque: config → BD/migraciones → usuarios → rutas → tareas → listen
+src/
+  config.js               Variables de entorno validadas (.env)
+  auth.js                 Sesiones, bcrypt, cookie HttpOnly, limitador, cambio de contraseña
+  users.js                Usuarios en la tabla `users` (sembrados desde APP_USERS)
+  db.js                   better-sqlite3 (o node:sqlite): transacciones síncronas, backup online
+  migrations.js           Esquema (users, jobs, sessions…) + migraciones de datos idempotentes
+  security.js             helmet: CSP estricta, X-Frame-Options, HSTS, Permissions-Policy
+  schema.js, validation.js  Esquemas de validación de todas las rutas de mutación
+  paths.js                Resolución segura de rutas (anti path traversal)
+  logger.js               Log estructurado por niveles (texto/JSON) con rotación
+  http.js                 Validación de ids y propiedad (playlists/canciones)
+  media/                  Range RFC 9110, streaming, duración, WebVTT
+  net/                    Protección SSRF, lista blanca de URLs de yt-dlp
+  services/               Biblioteca, cola de trabajos persistente, yt-dlp, subtítulos,
+                          géneros, IA, lector de Spotify por HTTP (sin Chromium)
+routes/                   Endpoints HTTP por dominio
+jobs/durationBackfill.js  Relleno de duraciones sin shell
+scripts/                  setup, user (gestión de usuarios), hash-password, backup-db, check-syntax
+deploy/update.sh          Actualización en producción
+tools/                    Utilidades (remote_ops.py, worker de subtítulos, etc.)
+test/                     Pruebas node:test (sin dependencias externas)
+frontend/                 PWA (React 19 + Vite)
+  src/hooks/              usePlayer (useReducer), useAuth, useLibrary, useSubtitles,
+                          useOfflineCache, useAiRecommendations, useVirtualList…
+  src/components/         auth, layout, library (SongList virtualizada), player,
+                          dialogs, views, pwa
 ```
 
-When the server starts it runs these steps in order: **config → database and migrations → users → routes → background tasks → listen**. Migrations are idempotent, so upgrading means pulling the code and restarting.
+## Instalación
 
-## Tech stack
-
-| Layer | Technology |
-|---|---|
-| Backend | Node.js ≥ 20, Express 5, better-sqlite3 (falls back to `node:sqlite` on Node ≥ 22.13), bcryptjs, helmet |
-| Frontend | React 19, Vite, service worker (PWA) |
-| Media | yt-dlp, ffprobe, Web Audio API |
-| AI / data | Last.fm API, Google Gemini, faster-whisper |
-| Ops | PM2, structured logging with rotation, online SQLite backups |
-
-## Getting started
-
-### Requirements
-- **Node.js ≥ 20** and **PM2** (`npm i -g pm2`).
-- **ffmpeg / ffprobe** and **yt-dlp** on your `PATH`, or set `FFPROBE_PATH` / `YTDLP_PATH`.
-- Optional: Python 3 for local Whisper transcription.
-
-### Install
+Requisitos: Node ≥ 20 y PM2 (`npm i -g pm2`). Ya no hace falta Puppeteer/Chromium: las playlists de Spotify se leen por HTTP. Para importar playlists completas (más de ~100 pistas) crea una app gratuita en developer.spotify.com y rellena `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`.
 
 ```bash
-git clone https://github.com/lucaslopezag-eng/musicaPrivada.git
-cd musicaPrivada
-npm install                 # server dependencies
-npm run setup               # interactive: creates .env, users (bcrypt), worker token, API keys
-npm run build               # builds the PWA into frontend/dist
+npm install                  # dependencias del servidor
+npm run setup                # crea .env: usuarios (bcrypt), token del worker, claves API
+npm run build                # compila el frontend en frontend/dist
 pm2 startOrReload ecosystem.config.js && pm2 save
 ```
 
-Open `http://<your-host>:3001` and sign in with a user you created during setup.
+Desarrollo local: `bash dev.sh` (API en :3001 y Vite con proxy `/api` en :8084).
 
-### Local development
+## Actualizar una instalación existente (versión anterior a 2.0)
 
-```bash
-bash dev.sh   # API on :3001 + Vite dev server on :8084, which proxies /api
-```
+1. **Rotar credenciales** (estaban en el repositorio en texto plano): token de GitHub, contraseña SSH del servidor, claves de Gemini y Last.fm y contraseñas de los usuarios de la app. Revocar las antiguas en cada proveedor.
+2. Limpiar el historial de git de `token`, `nya` y `deploy*.py` / `get_logs.py` / `check_db.py` (`git filter-repo --invert-paths --path token --path nya ...`) y forzar el push. Quitar el token de la URL del remoto: `git remote set-url origin git@github.com:<usuario>/<repo>.git`.
+3. Dejar de versionar la base de datos: `git rm --cached database.sqlite && git commit`.
+4. En el servidor: `git pull`, `npm install`, `npm run setup` (o copiar `.env.example` a `.env` y rellenarlo).
+5. `bash deploy/update.sh` (hace copia online de la BD, instala, compila y sustituye los procesos `spotify-api`/`spotify-web` por el proceso único `musica-privada`).
+6. Worker de subtítulos del PC: usar `tools/pc_subtitle_worker.py` (o añadir la cabecera `X-Worker-Token` al worker actual) con el valor de `SUBTITLE_WORKER_TOKEN`.
 
-## Configuration
+Al primer arranque las migraciones (registradas en `schema_migrations`) normalizan rutas, fusionan dos filas duplicadas heredadas, deduplican recomendaciones IA y activan WAL. Los clientes con un token antiguo vuelven a la pantalla de login una vez. La caché offline de canciones se vuelve a descargar una vez (ahora es por usuario).
 
-Copy `.env.example` to `.env` (or run `npm run setup`). The main variables:
+## Operación
 
-| Variable | Purpose |
+| Tarea | Comando |
 |---|---|
-| `PORT`, `HOST` | Where the API listens. Defaults: `3001`, `0.0.0.0`. |
-| `TRUST_PROXY` | Set it when running behind a reverse proxy or tunnel (`loopback` or a hop count). |
-| `APP_USERS` | First users to create, as `user:bcryptHash`. Generate entries with `npm run hash-password -- <user>`. |
-| `ADMIN_USERS` | Users who may read the full system log. |
-| `SESSION_TTL_DAYS` | How long a session lasts. Every use extends it. |
-| `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | Optional. Needed to import full playlists. |
-| `GEMINI_API_KEY`, `LASTFM_API_KEY` | Optional. Turn on AI recommendations and genre classification. |
-| `SUBTITLE_WORKER_TOKEN` | Shared secret for a remote Whisper worker. |
-| `MUSIC_DIR`, `AI_MUSIC_DIR`, `DB_PATH` | Storage paths, relative to the project root. |
-| `LOG_LEVEL`, `LOG_FORMAT` | `debug`/`info`/`warn`/`error` and `text`/`json`. |
-| `STREAM_THROTTLE_KBPS` | Per-stream bandwidth cap. `0` means unlimited. |
+| Copia de seguridad en caliente | `npm run backup` (→ `backups/`, conserva `BACKUP_KEEP`) |
+| Pruebas | `npm test` |
+| Comprobación de sintaxis | `npm run check` |
+| Cambiar mi contraseña / cerrar sesiones | En la app: **Instalar App → Cuenta** |
+| Usuarios (alta, contraseña, rol, baja) | `npm run user -- list \| add <u> [--admin] \| passwd <u> \| role <u> admin\|user \| remove <u>` |
+| Logs más detallados | `LOG_LEVEL=debug` (incluye cada petición con su `X-Request-Id`); `LOG_FORMAT=json` para jq/Loki |
+| Desplegar desde el PC | `python tools/remote_ops.py deploy` (clave SSH, host verificado) |
+| Logs de producción | `pm2 logs musica-privada` o `python tools/remote_ops.py logs` |
 
-`.env.example` documents every option. **Never commit your `.env`.**
+## Actualizar desde 2.0.x (Fase 2)
 
-## Day-to-day operations
+1. `bash deploy/update.sh` (o `git pull && npm install && npm run build`). `npm install` regenera `package-lock.json` (cambian las dependencias: `better-sqlite3` y `helmet` sustituyen a `sqlite3`; conviene versionar el lock nuevo).
+2. En el primer arranque se crean las tablas `users` y `jobs` y los usuarios de `APP_USERS` se copian a la BD. Las sesiones abiertas siguen siendo válidas.
+3. A partir de ahí las contraseñas viven en la BD: cambiarlas en `.env` ya no tiene efecto sobre usuarios existentes (usa la app o `npm run user -- passwd <usuario>`). `APP_USERS` puede vaciarse; `ADMIN_USERS` sigue decidiendo quién es administrador.
+4. Opcional: `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` para importar playlists completas. Se puede borrar `scraper/node_modules` (lo hace `update.sh`).
 
-| Task | Command |
-|---|---|
-| Hot backup of the database | `npm run backup` (written to `backups/`, keeps `BACKUP_KEEP` copies) |
-| Run the tests | `npm test` |
-| Syntax check | `npm run check` |
-| Manage users | `npm run user -- list \| add <u> [--admin] \| passwd <u> \| role <u> admin\|user \| remove <u>` |
-| Change your own password or log out of other devices | In the app: **Install App → Account** |
-| Verbose logs | `LOG_LEVEL=debug` (every request gets an `X-Request-Id`). Use `LOG_FORMAT=json` for jq or Loki. |
-| Update a running install | `bash deploy/update.sh` |
-| Production logs | `pm2 logs musica-privada` |
-
-## Synced lyrics with Whisper
-
-The app turns each song's audio into WebVTT lyrics that the player highlights while the song plays. There are two ways to run it:
-
-1. **Local (recommended).** The server runs this automatically when `whisper/.venv` exists:
-   ```bash
-   python3 -m venv whisper/.venv
-   whisper/.venv/bin/pip install faster-whisper
-   node scripts/transcribe-backfill.js --limite 50   # transcribe songs you already have
-   ```
-   You can tune it with `WHISPER_MODEL` (`small`, or `base` on weaker machines), `WHISPER_COMPUTE_TYPE`, `WHISPER_THREADS` and `WHISPER_NICE`.
-2. **Remote worker.** Run `tools/pc_subtitle_worker.py` on a machine with a GPU. It authenticates with `SUBTITLE_WORKER_TOKEN`.
-
-## Security model
-
-- **Authentication:** bcrypt password hashes in SQLite, HttpOnly session cookies (`Secure` set automatically behind HTTPS), sliding expiry, and login rate limiting.
-- **Authorization:** every playlist and song route checks that the item belongs to the user. Admin-only routes check the user's role.
-- **Hardening:** a strict Content-Security-Policy, HSTS, X-Frame-Options and Permissions-Policy through helmet.
-- **Input:** validation schemas on every route that changes data, and safe path resolution against path traversal.
-- **Outbound requests:** an SSRF guard blocks private and reserved address ranges, and an allow-list limits which URLs yt-dlp may fetch.
-- **Secrets:** configuration is read only from `.env`, and nothing sensitive is stored in the repository.
-
-## Project structure
-
-```
-server.js              Bootstrap (config → DB → users → routes → tasks → listen)
-src/
-  config.js            Validated environment configuration
-  auth.js, users.js    Sessions, bcrypt, rate limiting, user store
-  db.js, migrations.js SQLite access, transactions, online backup, idempotent schema migrations
-  security.js          helmet / CSP setup
-  schema.js, validation.js  Request validation
-  paths.js, http.js    Safe path resolution, id and ownership helpers
-  logger.js            Leveled, rotating structured logger
-  media/               Range requests, streaming, duration probing, WebVTT
-  net/                 SSRF protection and yt-dlp URL policy
-  services/            Library, job queue, yt-dlp, subtitles, transcriber, genres,
-                       recommendations, loudness, Spotify reader
-routes/                HTTP endpoints grouped by domain
-jobs/                  Background maintenance jobs
-scripts/               setup, user management, hash-password, backup, syntax check, backfills
-deploy/update.sh       Production update script
-tools/                 Maintenance utilities and the remote subtitle worker
-whisper/               Local transcription script (faster-whisper)
-test/                  node:test suites (no external test framework)
-frontend/              React 19 PWA (Vite)
-  src/hooks/           usePlayer, useAuth, useLibrary, useSubtitles, useOfflineCache, …
-  src/components/      auth · layout · library · player · dialogs · views · pwa
-```
-
-More background is in `CHANGELOG_PHASE2.md` and `REFACTOR_REPORT.md`, which are written in Spanish.
-
-## Testing
-
-```bash
-npm test
-```
-
-The suites use the built-in `node:test` runner and cover authentication, configuration, the database and migrations, the job queue, path safety, routes, security headers, SSRF protection and user management.
-
-## Legal notice
-
-MusicaPrivada is a personal media server. Only add, download or stream content that you own or have the right to use. You are responsible for following copyright law and the terms of service of any platform you import from. The project ships no music.
+El detalle de los cambios de la Fase 2 está en `CHANGELOG_PHASE2.md`; el de la Fase 1, en `REFACTOR_REPORT.md`; las mejoras pendientes, en `FUTURE_IMPROVEMENTS_AND_RECOMMENDATIONS.md`.

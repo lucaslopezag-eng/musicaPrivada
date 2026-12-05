@@ -37,7 +37,6 @@ function PlayerBar({
       </div>
 
       <div className="player-controls" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', position: 'relative' }}>
-        {menuOpen && <ShuffleMenu mode={shuffleMode} aiCount={aiCount} onSelect={actions.setShuffleMode} onClose={closeMenu} />}
         <div style={{ display: 'flex', gap: '24px', alignItems: 'center', color: 'var(--text-secondary)' }}>
           <button onClick={(e) => { e.stopPropagation(); setMenuOpen(o => !o); }} title="Modo Aleatorio (S)" aria-label="Modo de reproducción" aria-haspopup="menu" aria-expanded={menuOpen}>
             <Shuffle size={20} className={shuffleMode !== 'normal' ? 'ctrl-btn-active' : ''} color={shuffleMode !== 'normal' ? 'var(--accent-color)' : 'var(--text-secondary)'} />
@@ -54,6 +53,8 @@ function PlayerBar({
           </button>
         </div>
         <ProgressBar timeStore={timeStore} onSeek={actions.seek} />
+        {/* Rendered after the buttons row so `.player-controls > div:first-of-type` (mobile CSS) keeps targeting the row. */}
+        {menuOpen && <ShuffleMenu mode={shuffleMode} aiCount={aiCount} onSelect={actions.setShuffleMode} onClose={closeMenu} />}
       </div>
 
       <div className="player-volume" style={{ width: '30%', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '16px', color: 'var(--text-secondary)' }}>

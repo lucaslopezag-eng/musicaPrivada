@@ -11,6 +11,8 @@
 // · Se añade skipStats (el frontend lo usaba y v2 no lo devolvía).
 
 const express = require('express');
+const { parseYearParam, buildWrappedV3 } = require('../src/wrapped/v3');
+const { hasListeningContextColumns } = require('../src/listeningContext');
 
 module.exports = function wrappedRouter({ db }) {
   const router = express.Router();
@@ -231,6 +233,18 @@ module.exports = function wrappedRouter({ db }) {
       // Solo una canción realmente descubierta por IA (antes se falseaba con topSongs[4]).
       aiTopSong: topSongs.find(s => s.discovered_via && s.discovered_via !== 'manual') || null,
     });
+  });
+
+  // ─── v3: contrato editorial (src/wrapped/v3.js). v2 sigue publicado. ─────
+  router.get('/wrapped-v3', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const selection = parseYearParam(req.query.year);
+    if (selection.error) {
+      return res.status(400).json({ error: 'Parámetro year no válido: usa un año (AAAA) o "all".' });
+    }
+    const hasContext = await hasListeningContextColumns(db);
+    const payload = await buildWrappedV3({ db, user: req.user, selection, nowMs: Date.now(), hasContext });
+    return res.json(payload);
   });
 
   return router;

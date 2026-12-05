@@ -1094,6 +1094,14 @@ button:active {
     flex-shrink: 0 !important;
   }
 
+  /* Shuffle-mode menu: the mobile bar has overflow:hidden, so a menu placed 80px
+     above the controls got clipped and only the last option (Modo IA) was visible.
+     Open it inside the bar, over the controls. */
+  .shuffle-menu {
+    bottom: auto !important;
+    top: 0 !important;
+  }
+
   /* Controls: prev/play/next centered */
   .player-controls {
     width: 100% !important;
