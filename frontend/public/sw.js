@@ -9,7 +9,7 @@
 //   reproduce offline y Chromium permite buscar (seek).
 // · La precarga offline ya no corre aquí dentro de waitUntil (el navegador
 //   mataba el SW): la hace la propia app por lotes (src/pwa.js).
-const SW_VERSION = 'v28';
+const SW_VERSION = 'v29';
 const SHELL_CACHE = `mp-shell-${SW_VERSION}`;
 const META_CACHE = 'mp-meta';
 const SONGS_PREFIX = 'mp-songs-u:';
