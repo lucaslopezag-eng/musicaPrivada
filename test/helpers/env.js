@@ -70,7 +70,7 @@ function requireWithStubs(request, stubs) {
 // Respuesta Express mínima para probar manejadores.
 function fakeRes() {
   const res = {
-    statusCode: 200, body: undefined, headers: {},
+    statusCode: 200, body: undefined, headers: {}, locals: {},
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
     setHeader(k, v) { this.headers[k.toLowerCase()] = v; },

@@ -484,6 +484,7 @@ function FinalScene({ payload, idBase, actions }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- HMR is disabled (vite.config.js)
 export const SCENE_COMPONENTS = {
   cover: CoverScene,
   opening: OpeningScene,

@@ -8,6 +8,7 @@ const fmtDay = (iso) => {
 };
 
 // Misma regla que la pantalla de persona del motor anterior.
+// eslint-disable-next-line react-refresh/only-export-components -- HMR is disabled (vite.config.js)
 export function legacyPersona(d) {
   const skip = d.skipStats || { completed: 0, skipped: 0 };
   const time = d.timeStats || {};

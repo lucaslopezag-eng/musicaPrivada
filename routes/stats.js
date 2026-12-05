@@ -29,7 +29,7 @@ module.exports = function statsRouter({ db }) {
   const captureListeningContext = (req, res, next) => {
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     res.locals.listenContext = sanitizeListeningContext(b.play_context, b.play_context_id);
-    next();
+    return next();
   };
 
   router.post('/stats/listen', captureListeningContext, validate({ body: schemas.listen }), async (req, res) => {
