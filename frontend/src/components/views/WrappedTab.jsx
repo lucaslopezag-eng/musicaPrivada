@@ -1,113 +1,152 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import LegacyStats from '../../features/wrapped/LegacyStats.jsx';
+// WrappedTab.jsx
+import { useId } from 'react';
+import {
+  formatListened,
+  periodTitle,
+  periodRangeLabel,
+  storyTitle,
+  initialsOf,
+} from '../../features/wrapped/format.js';
 import { Frame } from '../../features/wrapped/scenes.jsx';
-import { formatListened, initialsOf, periodRangeLabel, periodTitle, storyTitle } from '../../features/wrapped/format.js';
-import '../../features/wrapped/wrapped-story.css';
 
-// Portada de temporada: año, estado, vista previa y una acción principal.
-export default function WrappedTab({ wrapped, statsSignal = 0, onOpenStory, onOpenDemo, onOpenClassic }) {
-  const { status, year, data, error, canOpen, load, legacy, loadLegacy } = wrapped;
-  const [showStats, setShowStats] = useState(false);
-  const statsHeadingRef = useRef(null);
-  const legacyYear = year || 'all';
+const ALL_KEY = 'all';
+const MOSAIC_SIZE = 3;
 
-  const years = useMemo(() => {
-    const list = ((data && data.availableYears) || []).map(String);
-    if (year && year !== 'all' && !list.includes(year)) list.unshift(year);
-    return [...list, 'all'];
-  }, [data, year]);
+function buildYearChips(data) {
+  const currentYear = new Date().getFullYear();
+  const years = new Set();
+  const add = (value) => {
+    const year = String(value ?? '').trim();
+    // Only real, non-future years: never offer a selector for a year without data.
+    if (/^\d{4}$/.test(year) && Number(year) <= currentYear) years.add(year);
+  };
 
-  useEffect(() => {
-    if (statsSignal > 0) {
-      setShowStats(true);
-      requestAnimationFrame(() => { if (statsHeadingRef.current) statsHeadingRef.current.focus(); });
-    }
-  }, [statsSignal]);
+  if (Array.isArray(data?.availableYears)) data.availableYears.forEach(add);
+  if (data?.period?.type === 'year' && data.status !== 'empty') add(data.period.year);
 
-  useEffect(() => {
-    if (showStats && status !== 'loading' && legacy.year !== legacyYear) loadLegacy(legacyYear);
-  }, [showStats, status, legacyYear, legacy.year, loadLegacy]);
+  const sorted = [...years].sort((a, b) => Number(b) - Number(a));
+  return [
+    { key: ALL_KEY, label: 'Todo' },
+    ...sorted.map((year) => ({ key: year, label: year })),
+  ];
+}
 
-  const mosaic = useMemo(() => {
-    if (!data) return [];
-    const seen = new Set();
-    return [data.firstTrack, ...(data.tracks || [])].filter(t => t && !seen.has(t.id) && seen.add(t.id)).slice(0, 3);
-  }, [data]);
+function selectedKey(year, period) {
+  if (year !== null && year !== undefined && String(year).trim()) return String(year);
+  if (period?.type === 'year' && period.year != null) return String(period.year);
+  return ALL_KEY;
+}
 
-  const busy = status === 'loading';
-  const empty = data && data.status === 'empty';
-  const L = data ? formatListened(data.totals.listenedMs) : null;
-  const top = data && data.tracks && data.tracks[0];
+function errorText(error) {
+  if (!error) return '';
+  if (typeof error === 'string') return error;
+  return typeof error.message === 'string' ? error.message : '';
+}
+
+export function WrappedTab({ wrapped, onOpenStory }) {
+  const uid = useId();
+  const titleId = `${uid}-title`;
+  const cardTitleId = `${uid}-card-title`;
+
+  const { year = null, data = null, load, status, error, canOpen } = wrapped || {};
+  const period = data?.period || null;
+  const tracks = Array.isArray(data?.tracks) ? data.tracks : [];
+
+  const isLoading = status === 'loading' || (!data && status !== 'error');
+  const isError = !isLoading && status === 'error';
+  const isEmpty =
+    !isLoading && !isError && (!data || data.status === 'empty');
+  const isReady = !isLoading && !isError && !isEmpty;
+
+  const chips = buildYearChips(data);
+  const active = selectedKey(year, period);
+  const requestLoad = (key) => {
+    if (typeof load === 'function') load(key);
+  };
+  const retry = () => requestLoad(year ?? null);
+
+  const heading = period ? periodTitle(period) : 'Tu resumen musical';
+  const range = period ? periodRangeLabel(period, data?.historyStart) : '';
+  const listened = formatListened(data?.totals?.listenedMs ?? 0);
+  const mosaic = tracks.slice(0, MOSAIC_SIZE);
+  const message = errorText(error);
 
   return (
-    <div className="wrapped-season">
-      <div className="wss-head">
-        <h2>{data ? storyTitle(data.period) : 'Tu año en música'}</h2>
-        <p>Un recorrido breve por lo que más sonó, con tus propios datos.</p>
-      </div>
+    <section className="wrapped-season" aria-labelledby={titleId} aria-busy={isLoading}>
+      <header className="wss-head">
+        <p>Tu historia en música</p>
+        <h2 id={titleId}>{heading}</h2>
+        {range ? <p>{range}</p> : null}
+      </header>
 
-      {years.length > 1 && (
-        <div className="wss-years" role="group" aria-label="Periodo">
-          {years.map(y => (
-            <button key={y} type="button" className="wss-year" aria-pressed={year === y} onClick={() => load(y)}>
-              {y === 'all' ? 'Histórico' : y}
+      <nav className="wss-years" aria-label="Elegir periodo">
+        {chips.map((chip) => {
+          const pressed = chip.key === active;
+          return (
+            <button
+              key={chip.key}
+              type="button"
+              className="wss-year"
+              aria-pressed={pressed}
+              disabled={isLoading}
+              onClick={() => {
+                if (!pressed) requestLoad(chip.key);
+              }}
+            >
+              {chip.label}
             </button>
-          ))}
-        </div>
-      )}
+          );
+        })}
+      </nav>
 
-      {!data && busy && <p className="wss-status" aria-busy="true">Cargando tu resumen…</p>}
-      {status === 'error' && (
-        <p className="wss-status" role="alert">
-          {error} <button type="button" className="ws-link" onClick={() => load(year)}>Reintentar</button>
+      {isLoading ? (
+        <p className="wss-status" role="status" aria-live="polite">
+          Preparando tu resumen…
         </p>
-      )}
+      ) : null}
 
-      {data && (
-        <div className="wss-card" aria-busy={busy}>
-          {empty ? (
-            <div className="wss-info" style={{ gridColumn: '1 / -1' }}>
-              <h3>{periodTitle(data.period)}</h3>
-              <p>No hay escuchas registradas en este periodo. {data.availableYears.length ? 'Prueba con otro año de la lista.' : 'Cuando escuches música aparecerá aquí.'}</p>
-            </div>
-          ) : (
-            <>
-              <div className="wss-mosaic" aria-hidden="true">
-                {mosaic.length ? mosaic.map(t => <Frame key={t.id} src={t.cover} initials={initialsOf(t.title)} />) : <Frame />}
-              </div>
-              <div className="wss-info">
-                <h3>{periodTitle(data.period)}</h3>
-                <p className="wss-figure"><strong>{L.value}</strong> {L.unit}</p>
-                {top && <p>Más escuchada: {top.title} · {top.artist}</p>}
-                <p>{periodRangeLabel(data.period, data.historyStart)}</p>
-                {data.status === 'sparse' && <p>Aún hay pocas escuchas: el resumen mostrará solo lo que tenga datos.</p>}
-              </div>
-            </>
-          )}
-          <div className="wss-actions">
-            {!empty && (
-              <button type="button" className="ws-cta" onClick={onOpenStory} disabled={!canOpen}>
-                {busy ? 'Actualizando…' : 'Abrir resumen'}
-              </button>
-            )}
-            <button type="button" className="ws-link" onClick={onOpenDemo}>Ver demostración</button>
-            {!empty && (
-              <button type="button" className="ws-link" aria-expanded={showStats} aria-controls="wss-stats"
-                onClick={() => setShowStats(s => !s)}>Más estadísticas</button>
-            )}
-            <button type="button" className="ws-link" onClick={onOpenClassic}>Versión clásica</button>
-          </div>
+      {isError ? (
+        <div className="wss-status" role="alert">
+          <p>No pudimos cargar tu resumen.</p>
+          {message ? <p>{message}</p> : null}
+          <button type="button" onClick={retry}>
+            Reintentar
+          </button>
         </div>
-      )}
+      ) : null}
 
-      {showStats && (
-        <section id="wss-stats" className="wss-stats" aria-labelledby="wss-stats-title">
-          <h3 id="wss-stats-title" ref={statsHeadingRef} tabIndex={-1}>
-            Estadísticas complementarias · {legacyYear === 'all' ? 'Histórico' : legacyYear}
-          </h3>
-          <LegacyStats legacy={legacy} onRetry={() => loadLegacy(legacyYear)} />
-        </section>
-      )}
-    </div>
+      {isEmpty ? (
+        <p className="wss-status" role="status" aria-live="polite">
+          Todavía no hay escuchas suficientes en este periodo. Sigue escuchando y vuelve pronto.
+        </p>
+      ) : null}
+
+      {isReady ? (
+        <article className="wss-card" aria-labelledby={cardTitleId}>
+          <div className="wss-mosaic" aria-hidden="true">
+                {mosaic.length ? mosaic.map(t => <Frame key={t.id} src={t.cover} initials={initialsOf(t.title)} />) : <Frame />}
+              </div>
+          <div className="wss-info">
+            <h3 id={cardTitleId}>{storyTitle(period)}</h3>
+            <p>
+              <strong>{listened.value}</strong> {listened.unit} de música escuchada
+            </p>
+            <button
+              type="button"
+              className="ws-cta"
+              disabled={canOpen === false}
+              onClick={() => {
+                if (typeof onOpenStory === 'function') onOpenStory();
+              }}
+            >
+              Comenzar mi resumen
+            </button>
+          </div>
+        </article>
+      ) : null}
+    </section>
   );
 }
+
+export default WrappedTab;
+

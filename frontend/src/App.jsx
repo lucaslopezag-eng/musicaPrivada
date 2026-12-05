@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ListMusic } from 'lucide-react';
 import './index.css';
-import WrappedEngine from './WrappedEngine';
 import StoryOverlay from './features/wrapped/StoryOverlay.jsx';
-import { createDemoPayload } from './features/wrapped/fixture.js';
 import { streamUrlFor } from './lib/media.js';
 import { safeGetItem, safeSetItem } from './lib/storage.js';
 
@@ -66,7 +64,6 @@ export default function App() {
   const [importPlaylistId, setImportPlaylistId] = useState('');
   const [showWrappedStory, setShowWrappedStory] = useState(false);
   // false | 'story' | 'demo' | 'classic'
-  const [statsSignal, setStatsSignal] = useState(0);
   const storySessionRef = useRef(null);
   const [playerHeight, setPlayerHeight] = useState(initialPlayerHeight);
 
@@ -259,7 +256,6 @@ export default function App() {
   // ─── Resumen anual: sesión del overlay y reproductor principal ────────────
   // Al entrar se pausa el reproductor; al salir solo se reanuda si sigue la misma
   // pista y nadie cambió la reproducción mientras el overlay estaba abierto.
-  const demoPayload = useMemo(() => createDemoPayload(), []);
   const openStory = useCallback((mode) => {
     const s = getPlayerState();
     const wasPlaying = Boolean(s.isPlaying);
@@ -282,20 +278,7 @@ export default function App() {
     if (session && (playerIsPlaying || playerSongId !== session.songId)) session.dirty = true;
   }, [playerIsPlaying, playerSongId]);
 
-  const { loadLegacy } = wrapped;
-  const wrappedYear = wrapped.year;
-  const openClassicStory = useCallback(async () => {
-    const d = await loadLegacy(wrappedYear || 'all');
-    if (d) openStory('classic');
-    else addToast('No se pudo cargar la versión clásica', 'error');
-  }, [loadLegacy, wrappedYear, openStory, addToast]);
-  // Interruptor reversible: localStorage wrapped_story_engine = 'classic'.
-  const openPrimaryStory = useCallback(() => {
-    if (safeGetItem('wrapped_story_engine', 'v3') === 'classic') { openClassicStory(); return; }
-    openStory('story');
-  }, [openClassicStory, openStory]);
-  const openDemoStory = useCallback(() => openStory('demo'), [openStory]);
-  const showStatsFromStory = useCallback(() => { closeStory(); setStatsSignal(n => n + 1); }, [closeStory]);
+  const openPrimaryStory = useCallback(() => openStory('story'), [openStory]);
 
   const audioEngine = useMemo(() => (
     <AudioEngine audioRef={player.audioRef} nextAudioRef={player.nextAudioRef} handlers={player.audioHandlers} />
@@ -398,8 +381,7 @@ export default function App() {
             )}
             {activeTab === 'themes' && <ThemesTab theme={theme} onSelect={setTheme} hiddenThemes={hiddenThemes} background={background} />}
             {activeTab === 'wrapped' && (
-              <WrappedTab wrapped={wrapped} statsSignal={statsSignal}
-                onOpenStory={openPrimaryStory} onOpenDemo={openDemoStory} onOpenClassic={openClassicStory} />
+              <WrappedTab wrapped={wrapped} onOpenStory={openPrimaryStory} />
             )}
             {activeTab === 'install' && (
               <InstallTab
@@ -477,16 +459,8 @@ export default function App() {
       <IosInstallHint />
       <MobileNav activeTab={activeTab} onNavigate={navigate} showQueue={showQueue} onToggleQueue={toggleQueue} />
 
-      {showWrappedStory === 'classic' && wrapped.legacy.data && (
-        <WrappedEngine wrappedData={wrapped.legacy.data} year={wrapped.legacy.year} onClose={closeStory} />
-      )}
-      {(showWrappedStory === 'story' || showWrappedStory === 'demo') && (
-        <StoryOverlay
-          payload={showWrappedStory === 'demo' ? demoPayload : wrapped.data}
-          demo={showWrappedStory === 'demo'}
-          onClose={closeStory}
-          onShowStats={showWrappedStory === 'story' ? showStatsFromStory : undefined}
-        />
+      {showWrappedStory === 'story' && wrapped.data && (
+        <StoryOverlay payload={wrapped.data} onClose={closeStory} />
       )}
     </>
   );

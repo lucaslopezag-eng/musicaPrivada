@@ -1,3 +1,4 @@
+import ExpandedScene from './ExpandedScene.jsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
 import { buildScenes, storyPosition } from './buildScenes.js';
@@ -11,6 +12,7 @@ import { SCENE_COMPONENTS } from './scenes.jsx';
 import SceneDetails from './SceneDetails.jsx';
 import ExportPreview from './ExportPreview.jsx';
 import './wrapped-story.css';
+import './chapter-light.css';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const INTERACTIVE = 'button, a, input, select, textarea, label, [role="tab"], [data-no-nav]';
@@ -20,7 +22,7 @@ const FLIP_MS = 360;
 const noUrl = () => null;
 
 function SceneView({ scene, state, dir, ...props }) {
-  const Comp = SCENE_COMPONENTS[scene.id];
+  const Comp = scene.expanded ? ExpandedScene : SCENE_COMPONENTS[scene.id];
   const markInert = useCallback((el) => { if (el && state === 'leaving') el.setAttribute('inert', ''); }, [state]);
   const idBase = state === 'current' ? `ws-${scene.id}` : `wsx-${scene.id}`;
   return (
@@ -327,7 +329,7 @@ export default function StoryOverlay({ payload, demo = false, onClose, onShowSta
 
   return (
     <div ref={rootRef} className="wrapped-story" role="dialog" aria-modal="true" aria-label={storyTitle(snapshot.period)}
-      tabIndex={-1} onKeyDown={onKeyDown} data-reduced={reduced ? 'true' : 'false'}>
+      tabIndex={-1} onKeyDown={onKeyDown} data-reduced={reduced ? 'true' : 'false'} data-paused={pausedUi}>
       <div className="ws-stage" data-tone={scene.tone}>
         <div className="ws-top">
           {started && (
@@ -402,3 +404,4 @@ export default function StoryOverlay({ payload, demo = false, onClose, onShowSta
     </div>
   );
 }
+

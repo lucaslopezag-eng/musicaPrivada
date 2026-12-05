@@ -1,3 +1,4 @@
+import { expandScenes } from './expansion.js';
 // Manifiesto de escenas: puro, filtra por disponibilidad ANTES de contar segmentos.
 export const SCENE_ORDER = [
   'cover', 'opening', 'first-track', 'minutes', 'genres', 'top-track',
@@ -45,7 +46,7 @@ export function sceneEligibility(payload) {
   };
 }
 
-export function buildScenes(payload) {
+function baseManifest(payload) {
   const e = sceneEligibility(payload);
   if (!e.cover) return [];
   return SCENE_ORDER.filter(id => e[id]).map((id) => {
@@ -61,4 +62,10 @@ export function storyPosition(scenes, index) {
   const story = scenes.filter(s => s.id !== 'cover');
   const s = scenes[index];
   return { position: s && s.id !== 'cover' ? story.indexOf(s) + 1 : 0, total: story.length };
+}
+
+export function buildScenes(payload) {
+  const base = baseManifest(payload);
+  if (!base || (Array.isArray(base) && base.length === 0)) return [];
+  return expandScenes(base, payload);
 }
