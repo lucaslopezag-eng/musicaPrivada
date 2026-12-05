@@ -1,0 +1,28 @@
+Adjunto el archivo `.zip` con el código completo y funcional de la aplicación MusicaPrivada (v2.0.0).
+
+Tu tarea es ejecutar la **FASE 2 de la refactorización arquitectónica**, aplicando todas las mejoras pendientes y recomendaciones de calidad documentadas en `INSTRUCCIONES_REFACTORIZACION_FASE2.md` y `FUTURE_IMPROVEMENTS_AND_RECOMMENDATIONS.md`.
+
+### Puntos clave a implementar:
+1. **Modularización completa de `frontend/src/App.jsx` (~2.900 líneas)**:
+   - Dividir `App.jsx` en componentes enfocados en `frontend/src/components/` (`PlayerBar`, `QueuePanel`, `SongList`, `SongRow` memorizado, `PlaylistGrid`, `Sidebar`, `LoginScreen`, `TrimEditor`, `AppDialog`, `ContextMenu`, etc.).
+   - Extraer custom hooks en `frontend/src/hooks/` (`usePlayer`, `useAuth`, `useLibrary`, `useSubtitles`, `useOfflineCache`).
+   - El estado del reproductor debe manejarse mediante un `useReducer` con acciones explícitas para eliminar condiciones de carrera y cierres obsoletos.
+   - Virtualizar la lista de canciones en `SongList` para soportar colecciones de más de 500 temas con 60 FPS estables y bajo consumo de memoria.
+
+2. **Cola de tareas persistente en SQLite**:
+   - Crear tabla `jobs` en SQLite para que las descargas e importaciones no se pierdan al reiniciar el servidor.
+
+3. **Gestión de usuarios en base de datos (`users`)**:
+   - Mover usuarios a la tabla `users` sembrando inicialmente los existentes de `.env`, permitiendo cambio de contraseña y revocación de sesiones.
+
+4. **Optimización del scraper**:
+   - Eliminar Puppeteer y el uso de Chromium completo (que consume más de 500 MB de RAM y provoca cuelgues OOM en servidores pequeños), sustituyéndolo por peticiones HTTP ligeras a la Web API pública de Spotify.
+
+5. **Seguridad y cabeceras**:
+   - Incorporar `helmet` para cabeceras seguras (CSP estricta) y validación de esquemas (con `zod` o validadores centralizados) en endpoints de mutación.
+
+6. **Integridad y pruebas**:
+   - Mantener al 100% todas las funcionalidades existentes (reproducción con HTTP Range, PWA offline, temas oscuros, letras sincronizadas WebVTT, modo IA, Wrapped).
+   - Comprobar que `npm test`, `npm run check` y `npm run build` en `frontend/` terminen sin errores.
+
+Devuélveme un único archivo `.zip` con la aplicación completa modificada y una lista de los cambios realizados.

@@ -94,6 +94,7 @@ self.addEventListener('fetch', (event) => {
       event.respondWith(cacheFirstCover(request));
       return;
     }
+    if (url.pathname === '/api/stats/wrapped-v3') return;
     if (NO_CACHE_API.some(p => url.pathname.startsWith(p))) return;
     event.respondWith(networkFirstApi(request));
     return;
@@ -275,3 +276,4 @@ self.addEventListener('message', (event) => {
     event.source.postMessage({ type: 'SW_VERSION', version: SW_VERSION });
   }
 });
+

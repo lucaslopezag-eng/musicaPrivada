@@ -1,0 +1,31 @@
+I have attached a .zip file containing the complete, working codebase of the MusicaPrivada web application (v2.0.0).
+
+Your task is to execute PHASE 2 of the architectural refactoring, applying the remaining structural improvements, performance optimizations, and code quality recommendations specified in `PHASE2_REFACTOR_SPEC.md` and `FUTURE_IMPROVEMENTS_AND_RECOMMENDATIONS.md`.
+
+Key requirements to implement:
+1. Complete Modularization of `frontend/src/App.jsx` (~2,900 lines):
+   - Deconstruct `App.jsx` into focused components under `frontend/src/components/` (PlayerBar, QueuePanel, SongList, memoized SongRow, PlaylistGrid, Sidebar, LoginScreen, TrimEditor, AppDialog, ContextMenu, etc.).
+   - Extract custom hooks under `frontend/src/hooks/` (usePlayer, useAuth, useLibrary, useSubtitles, useOfflineCache).
+   - Manage player state via a formal `useReducer` with explicit actions to eradicate race conditions and stale closures.
+   - Virtualize song rows in `SongList` (e.g. using react-window or a lightweight virtualizer) for smooth 60 FPS scrolling and minimal DOM memory footprint on collections with 500+ tracks.
+
+2. Persistent SQLite Job Queue:
+   - Create a `jobs` table in SQLite schema migrations to ensure background imports and downloads persist across server restarts.
+
+3. Database-backed User Management (`users` table):
+   - Migrate credentials from `.env` to a `users` table, seeding existing users on initial boot.
+   - Add self-service password change and active session revocation endpoints.
+
+4. Scraper RAM Optimization:
+   - Remove Puppeteer and full Chromium headless dependencies (which consume 500MB+ RAM and trigger OOM killer crashes on small servers).
+   - Replace with lightweight HTTP client requests against the public Spotify Web API.
+
+5. Security Headers & Validation:
+   - Integrate `helmet` for strict CSP headers.
+   - Implement schema validation (using `zod` or centralized validators) across all mutation endpoints.
+
+6. Integrity & Test Verification:
+   - Preserve 100% of existing functionality (HTTP Range streaming, offline PWA, dark theme, synchronized WebVTT lyrics, AI recommendation mode, Wrapped).
+   - Ensure `npm test`, `npm run check`, and `npm run build` in `frontend/` all exit with code 0 and zero errors.
+
+Return a single .zip file containing the entire modified application along with a concise changelog of all improvements made.
