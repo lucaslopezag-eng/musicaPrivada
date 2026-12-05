@@ -1,0 +1,78 @@
+/* ===== Collectible packet: first artist scene ===== */
+@property --ws-gap { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+
+:where(.wrapped-story .ws-scene-artist-5 .wx) { position: relative; }
+
+.wrapped-story .ws-scene-artist-5 .wx::after {
+  content: "ARCHIVO DE ARTISTAS";
+  position: absolute;
+  inset: 18% 10%;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border-radius: 6px;
+  font: 800 clamp(0.75rem, 2.6vmin, 1.1rem) / 1.1 system-ui, sans-serif;
+  letter-spacing: 0.32em;
+  text-align: center;
+  color: rgb(28 24 40 / 0.85);
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 1px), rgb(0 0 0 / 0.14) 50%, transparent calc(50% + 1px)) top left / 50.5% 42% no-repeat,
+    linear-gradient(to bottom left, transparent calc(50% - 1px), rgb(0 0 0 / 0.14) 50%, transparent calc(50% + 1px)) top right / 50.5% 42% no-repeat,
+    repeating-linear-gradient(115deg, #e4e4ec 0 7px, #f3dcff 7px 14px, #cdf3ee 14px 21px, #fff0c4 21px 28px, #dfe3f4 28px 35px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.5);
+  -webkit-mask-image: linear-gradient(135deg, #000 calc(50% - var(--ws-gap)), transparent 0 calc(50% + var(--ws-gap)), #000 0);
+  mask-image: linear-gradient(135deg, #000 calc(50% - var(--ws-gap)), transparent 0 calc(50% + var(--ws-gap)), #000 0);
+  opacity: 0;
+  animation: ws-packet 900ms cubic-bezier(0.22, 0.8, 0.25, 1) both;
+}
+
+@keyframes ws-packet {
+  0%   { opacity: 0; transform: translateY(120%) rotate(-3deg); --ws-gap: 0%; visibility: visible; }
+  40%  { opacity: 1; transform: translateY(0) rotate(0); --ws-gap: 0%; }
+  58%  { opacity: 1; transform: translateY(0) scale(1); --ws-gap: 0%; }
+  100% { opacity: 0; transform: translateY(-4%) scale(1.06); --ws-gap: 60%; visibility: hidden; }
+}
+
+/* ===== Iridescent perimeter bands on existing backgrounds ===== */
+@supports selector(:has(*)) and ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
+  :where(.wrapped-story .ws-stage:has(.ws-scene-cover, .ws-scene-opening, .ws-scene-minutes, .ws-scene-first-track, .ws-scene-genres, .ws-scene-retrospective)) { position: relative; isolation: isolate; }
+  :where(.wrapped-story .ws-stage:has(.ws-scene-cover, .ws-scene-opening, .ws-scene-minutes, .ws-scene-first-track, .ws-scene-genres, .ws-scene-retrospective) > *) { z-index: 1; }
+
+  .wrapped-story .ws-stage:has(:is(.ws-scene-cover, .ws-scene-opening, .ws-scene-minutes, .ws-scene-first-track, .ws-scene-genres, .ws-scene-retrospective))::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    padding: clamp(4px, 1.1vmin, 12px);
+    border-radius: inherit;
+    opacity: 0.45;
+    background: linear-gradient(120deg, #7ef0e0, #b9a6ff, #ffb8e1, #ffe7a3, #8fd8ff, #7ef0e0) 0% 50% / 300% 300%;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    animation: ws-bands 16s ease-in-out infinite alternate;
+  }
+  .wrapped-story .ws-stage:has(.ws-scene-minutes, .ws-scene-genres)::before { filter: hue-rotate(40deg); }
+  .wrapped-story .ws-stage:has(.ws-scene-retrospective)::before { filter: hue-rotate(-30deg) saturate(0.8); }
+}
+
+@keyframes ws-bands { to { background-position: 100% 50%; } }
+
+/* ===== Pause & reduced motion ===== */
+.wrapped-story:is([data-paused="true"], [data-paused="true"] *) .ws-scene-artist-5 .wx::after,
+.wrapped-story [data-paused="true"] .ws-scene-artist-5 .wx::after,
+.wrapped-story:is([data-paused="true"], [data-paused="true"] *) .ws-stage::before,
+.wrapped-story .ws-stage[data-paused="true"]::before,
+.wrapped-story [data-paused="true"] .ws-stage::before { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-story .ws-scene-artist-5 .wx::after { content: none; animation: none; }
+  .wrapped-story .ws-stage::before { animation: none; }
+}
+.wrapped-story:is([data-reduced="true"], [data-reduced="true"] *) .ws-scene-artist-5 .wx::after,
+.wrapped-story [data-reduced="true"] .ws-scene-artist-5 .wx::after { content: none; animation: none; }
+.wrapped-story:is([data-reduced="true"], [data-reduced="true"] *) .ws-stage::before,
+.wrapped-story .ws-stage[data-reduced="true"]::before,
+.wrapped-story [data-reduced="true"] .ws-stage::before { animation: none; }

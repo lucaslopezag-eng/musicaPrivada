@@ -1,4 +1,5 @@
 'use strict';
+const { recordAlbum, rankAlbums } = require('./albums');
 
 const SCHEMA_VERSION = 3;
 const TIME_ZONE = 'Europe/Madrid';
@@ -343,6 +344,7 @@ function computeWrapped({
   const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, qualifiedPlays: 0, listenedMs: 0, days: new Set() }));
   const tracks = new Map();
   const artists = new Map();
+  const albums = new Map();
   const genres = new Map();
   const contexts = new Map();
   let first = null;
@@ -395,6 +397,7 @@ function computeWrapped({
     tr.listenedMs += ms;
     tr.days.add(day);
     tr.months.set(month, (tr.months.get(month) || 0) + ms);
+    recordAlbum(albums, row, id, ms);
     addToGroup(artists, row.artist, id, ms, day);
     addToGroup(genres, row.genre, id, ms, day);
 
@@ -410,7 +413,7 @@ function computeWrapped({
     }
   }
 
-  const tracksOut = [...tracks.values()].sort(compareTracks).slice(0, TOP_LIMIT).map((tr, i) => ({
+  const tracksOut = [...tracks.values()].sort(compareTracks).slice(0, 20).map((tr, i) => ({
     rank: i + 1,
     ...trackRef(tr),
     genre: tr.genre,
@@ -580,6 +583,7 @@ function computeWrapped({
     firstTrack,
     firstTrackStatus,
     tracks: tracksOut,
+    albums: rankAlbums(albums, tracks),
     artists: artistsOut,
     genres: genresOut,
     highlights: {
@@ -617,7 +621,7 @@ async function buildWrappedV3({ db, user, selection, nowMs = Date.now(), hasCont
   const period = resolvePeriod(selection, { availableYears, nowMs });
 
   const cols = `p.id, p.song_id, p.played_at, p.listen_duration_ms AS ms, p.is_ai,
-    s.id AS s_id, s.title, s.artist, s.genre, s.cover_url, s.chorus_start_ms, s.duration, s.rev${hasContext ? ', p.play_context, p.play_context_id' : ''}`;
+    s.id AS s_id, s.title, s.artist, s.genre, s.album, s.cover_url, s.chorus_start_ms, s.duration, s.rev${hasContext ? ', p.play_context, p.play_context_id' : ''}`;
   let where = 'p.username = ?';
   const params = [user];
   if (period.startMs !== null) {

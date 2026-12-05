@@ -1,3 +1,4 @@
+import { expandedMedia } from './expansion.js';
 // Plan de audio por escena (puro). La URL la construye `urlFor(media)` (null en demo).
 export const CUE_VOLUMES = Object.freeze({ intro: 0.35, firstTrack: 0.45, chorus: 0.55, artist: 0.5, genre: 0.5, final: 0.2 });
 
@@ -48,6 +49,7 @@ export function baseCues(scenes, payload, urlFor) {
       case 'final': cue = inherit(prev, CUE_VOLUMES.final); break; // baja una sola vez
       default: cue = inherit(prev);
     }
+    if (s.expanded) cue = cueFromMedia(expandedMedia(s, payload), 'chorus', CUE_VOLUMES.chorus, urlFor) || cue;
     out.push(cue);
     if (cue) prev = cue;
   }
