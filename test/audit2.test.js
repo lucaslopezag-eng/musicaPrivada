@@ -126,7 +126,7 @@ exit 2
     assert.equal(fs.readFileSync(audioPath, 'utf8'), 'audio');
     const calls = fs.readFileSync(path.join(dir, 'llamadas.log'), 'utf8').trim().split('\n');
     assert.equal(calls.length, 2);
-    assert.match(calls[0], /player_client=android/);
+    assert.doesNotMatch(calls[0], /player_client/);
     assert.doesNotMatch(calls[0], /--max-downloads/);
     assert.match(calls[0], /-- ytsearch1:Song \(Live\) - Artist audio$/);
     assert.doesNotMatch(calls[1], /player_client/);

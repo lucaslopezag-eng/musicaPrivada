@@ -63,9 +63,10 @@ function createYtDlp({ config, ffmpegPath, log }) {
     });
   }
 
-  // relaxed: sin fijar el cliente de YouTube. firstMatch: de una búsqueda con
+  // No se fija el cliente de YouTube: yt-dlp elige uno que funcione (forzar
+  // "android" dejaba las descargas sin formatos de audio). firstMatch: de una búsqueda con
   // varios resultados, se queda con el primero que se pueda descargar.
-  function audioFlags(output, { matchFilter = null, isUrl = false, relaxed = false, firstMatch = false } = {}) {
+  function audioFlags(output, { matchFilter = null, isUrl = false, firstMatch = false } = {}) {
     const flags = [
       '--extract-audio', '--audio-format', 'opus',
       '--output', output,
@@ -73,7 +74,6 @@ function createYtDlp({ config, ffmpegPath, log }) {
       '--ffmpeg-location', ffmpegPath,
       '--no-warnings', '--quiet', '--no-progress',
     ];
-    if (!relaxed) flags.push('--extractor-args', 'youtube:player_client=android');
     if (isUrl) flags.push('--no-playlist');
     if (firstMatch) flags.push('--max-downloads', '1');
     if (matchFilter) flags.push('--match-filter', matchFilter);
@@ -84,14 +84,14 @@ function createYtDlp({ config, ffmpegPath, log }) {
    * Descarga a <destDir>/.staging/<id>/<baseName>.opus. Devuelve un objeto
    * staging con commit(destDir) / discard(). Si falla, limpia y lanza.
    */
-  async function downloadToStaging({ target, destDir, baseName, isUrl, matchFilter, coverBuffer, relaxed = false, firstMatch = false }) {
+  async function downloadToStaging({ target, destDir, baseName, isUrl, matchFilter, coverBuffer, firstMatch = false }) {
     const jobDir = path.join(destDir, '.staging', crypto.randomBytes(6).toString('hex'));
     await fsp.mkdir(jobDir, { recursive: true });
     const discard = () => fsp.rm(jobDir, { recursive: true, force: true }).catch(() => {});
     try {
       if (coverBuffer) await fsp.writeFile(path.join(jobDir, `${baseName}.jpg`), coverBuffer);
       const output = path.join(jobDir, `${baseName}.opus`);
-      await run(target, audioFlags(output, { matchFilter, isUrl, relaxed, firstMatch }), { okCodes: firstMatch ? [101] : [] });
+      await run(target, audioFlags(output, { matchFilter, isUrl, firstMatch }), { okCodes: firstMatch ? [101] : [] });
 
       const files = await fsp.readdir(jobDir);
       let audio = files.includes(`${baseName}.opus`) ? `${baseName}.opus` : null;
@@ -129,7 +129,7 @@ function createYtDlp({ config, ffmpegPath, log }) {
 
   // Búsqueda con segundo intento (IA-4): si falla "ytsearch1" (primer resultado
   // no disponible o descartado por el filtro), se prueba con los 3 primeros
-  // resultados de una consulta más limpia y sin fijar el cliente de YouTube.
+  // resultados de una consulta más limpia.
   async function downloadSearchToStaging({ query, altQuery, destDir, baseName, matchFilter, coverBuffer }) {
     try {
       return await downloadToStaging({ target: `ytsearch1:${query}`, destDir, baseName, isUrl: false, matchFilter, coverBuffer });
@@ -137,7 +137,7 @@ function createYtDlp({ config, ffmpegPath, log }) {
       log(`[yt-dlp] Primer intento fallido para "${query}" (${describeYtDlpError(err)}); se reintenta con otra búsqueda.`);
       return downloadToStaging({
         target: `ytsearch3:${altQuery || cleanSearchQuery(query)}`, destDir, baseName, isUrl: false, matchFilter, coverBuffer,
-        relaxed: true, firstMatch: true,
+        firstMatch: true,
       });
     }
   }
